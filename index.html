@@ -294,7 +294,7 @@ function connect(){if(dead)return;retry=Date.now();try{peer?.destroy()}catch{}co
 p.on('open',()=>{if(p!==peer||dead)return;if(host){if(N.msg.startsWith('Kein'))N.msg='';paint()}else dial()});
 if(host)p.on('connection',guest);
 p.on('error',e=>{if(p!==peer||dead)return;const t=e.type;if(t==='peer-unavailable'){if(++tries>2)gone(N.d?'Dein Gegner ist gerade nicht erreichbar. Ich versuche es weiter.':'Diese Partie finde ich nicht. Stimmt der Code, und ist die App beim Gegner offen?')}else if(t==='browser-incompatible')gone('Dieser Browser kann keine Direktverbindung aufbauen.');else if(t==='network'||t==='server-error'||t==='socket-error'||t==='socket-closed')gone('Kein Kontakt zum Vermittlungsserver. Ich versuche es weiter.')})}
-const beat=setInterval(()=>{const now=Date.now();if(host){let drop=0;for(const[c,i]of cons){if(now-i.t>14000){cons.delete(c);try{c.close()}catch{}drop=1}else if(c.open)c.send({ping:1})}if(drop)check()}else{if(con?.open)con.send({ping:1});if(now-seen>14000)setUp(false)}
+const born=Date.now(),beat=setInterval(()=>{const now=Date.now();if(!host&&!N.d&&!N.msg&&now-born>20000)gone('Es kommt keine direkte Verbindung zustande. Geht am besten beide ins selbe WLAN oder wechselt einmal zwischen WLAN und Mobilfunk. Ich versuche es weiter.');if(host){let drop=0;for(const[c,i]of cons){if(now-i.t>14000){cons.delete(c);try{c.close()}catch{}drop=1}else if(c.open)c.send({ping:1})}if(drop)check()}else{if(con?.open)con.send({ping:1});if(now-seen>14000)setUp(false)}
 if(!peer||peer.destroyed){if(now-retry>4000)connect()}else if(peer.disconnected){if(now-retry>4000){retry=now;try{peer.reconnect()}catch{connect()}}}else if(!host&&peer.open&&(!con?.open||now-seen>14000)&&now-retry>5000){retry=now;dial()}},3000);
 const wake=()=>{if(document.hidden||dead)return;if(!peer||peer.destroyed)connect();else if(peer.disconnected){retry=Date.now();try{peer.reconnect()}catch{connect()}}};
 addEventListener('visibilitychange',wake,true);addEventListener('online',wake);
@@ -307,7 +307,7 @@ $('dlg').addEventListener('click',e=>{const b=e.target.closest('.opt button');if
 $('nick').value=store.get('nick','');
 $('new').onclick=()=>{opts();$('dlg').showModal()};$('no').onclick=()=>$('dlg').close();
 const doJoin=()=>{const c=$('code').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==5){$('jerr').textContent='Der Code hat 5 Zeichen.';return}$('dlg').close();open(c,null)};
-$('join').onclick=doJoin;$('code').onkeydown=e=>{if(e.key==='Enter')doJoin()};
+$('join').onclick=doJoin;$('code').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();doJoin()}};
 $('go').onclick=()=>{store.set('opt',O);if(O.mode==='online'){$('dlg').close();return create(O)}
 $('dlg').close();start(O.mode==='bot'?{mode:'bot',level:O.level,time:O.time,me:O.color==='r'?pick(['w','b']):O.color}:{mode:'local',time:O.time,turnBoard:false,me:null})};
 /* ---------- Los ---------- */
