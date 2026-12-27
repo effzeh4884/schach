@@ -111,7 +111,7 @@ footer p{margin:4px 0}
  <div class="ctl"><button id="undo">Zurück</button><button id="tip">Tipp</button><button id="flip">Drehen</button><button id="end">Aufgeben</button></div>
  <div id="mv" tabindex="0" aria-label="Zugliste"></div>
 </section>
-<footer><p id="ios" hidden>Als App installieren: in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.</p><p>Stockfish.js 10 (<a href="LICENSE">GPL-3.0</a>, <a href="https://github.com/niklasf/stockfish.js">Quellcode</a>), chess.js (BSD), PeerJS (MIT). Partien laufen direkt von Gerät zu Gerät, PeerJS vermittelt nur die Verbindung.</p></footer>
+<footer><p id="ios" hidden>Als App installieren: in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.</p><p>Stockfish.js 10 (<a href="LICENSE">GPL-3.0</a>, <a href="https://github.com/niklasf/stockfish.js">Quellcode</a>), chess.js (BSD). Partien auf zwei Geräten laufen verschlüsselt über die öffentlichen Vermittler EMQX und HiveMQ. Version 4</p></footer>
 </main>
 <style>
 dialog{border:0;border-radius:18px;background:var(--ink);color:#12343a;padding:20px;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}
@@ -136,7 +136,7 @@ dialog input{width:100%;min-height:46px;border:2px solid #0f3f46;border-radius:1
  <h3>Hilfe</h3><div class="opt" data-k="help"></div><p id="hn"></p>
  <div class="row"><button id="no">Abbrechen</button><button id="go" class="hot">Spiel starten</button></div></dialog>
 <dialog id="pro" aria-label="Umwandlung"><h2>Umwandeln in</h2><div class="opt"></div></dialog>
-<script src="chess.js"></script><script src="peerjs.min.js"></script>
+<script src="chess.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -218,10 +218,10 @@ const DE={N:'S',B:'L',R:'T',Q:'D'},san=s=>s.replace(/[NBRQ]/g,x=>DE[x]);
 function list(){const h=C.history();$('mv').innerHTML=h.length?h.map((s,i)=>(i%2?'':`<span class="n">${i/2+1}.</span>`)+`<span class="${i===h.length-1?'cur':''}">${esc(san(s))}</span>`).join(''):'<p>Hier stehen gleich eure Züge.</p>';$('mv').scrollTop=1e6}
 function status(){let a,b=phrase;const o=G.over,t=turn()==='w'?'Weiß':'Schwarz';
 if(o){const w=o.win==='w'?'Weiß':'Schwarz';a=o.win?(G.me?(o.win===G.me?'Du gewinnst!':'Du verlierst'):w+' gewinnt'):'Remis';b=({Matt:'Schachmatt.',Zeit:'Die Zeit ist abgelaufen.',Aufgabe:(o.win?(o.win==='w'?'Schwarz':'Weiß'):'')+' gibt auf.',Einigung:'Ihr habt euch geeinigt.'})[o.why]||'Grund: '+o.why+'.';if(G.mode==='bot')b+=o.win===G.me?' Respekt. Traust du dich eine Stufe höher?':o.win?' Revanche?':' Gut gekämpft.'}
-else if(G.mode==='online'&&!live()){a=net.host?'Warte auf Gegner':'Verbinde …';b=net.msg||(net.host?'Schick den Link oder den Code. Lass die App danach offen, bis dein Gegner da ist.':'Ich suche die Partie '+net.code+'.')}
+else if(G.mode==='online'&&!live()){a=net.host?'Warte auf Gegner':net.d?'Gleich geht’s los':'Verbinde …';b=net.msg||(net.host?'Schick den Link oder den Code und komm dann wieder hierher.':net.d?'Partie gefunden. Es geht los, sobald dein Gegner die App wieder offen hat.':'Ich suche die Partie '+net.code+'.')}
 else if(busy){a='Ich denke nach …';b=G.level>3?'Bitte nicht am Räderwerk rütteln.':'Einen Moment.'}
 else if(G.mode==='local'){a=t+' ist am Zug';b=C.in_check()?'Schach!':'Ich passe auf, dass alle sich an die Regeln halten.'}
-else if(G.mode==='online'){a=!G.me?t+' ist am Zug':turn()===G.me?'Du bist am Zug':'Der Gegner überlegt';b=net.msg||(!net.up?'Verbindung weg, ich verbinde neu …':C.in_check()?'Schach!':G.me?(help()?'Partie mit Hilfe: Tipps sind für beide erlaubt.':'Partie ohne Hilfe, für beide.'):'Du schaust zu.')}
+else if(G.mode==='online'){a=!G.me?t+' ist am Zug':turn()===G.me?'Du bist am Zug':'Der Gegner überlegt';b=net.msg||(!net.up&&G.me?'Dein Gegner hat die App gerade nicht offen. Züge kommen trotzdem an.':C.in_check()?'Schach!':G.me?(help()?'Partie mit Hilfe: Tipps sind für beide erlaubt.':'Partie ohne Hilfe, für beide.'):'Du schaust zu.')}
 else a='Du bist am Zug';
 $('st').textContent=a;$('ph').textContent=b;$('auto').classList.toggle('think',!!busy);const l=G.moves.at(-1),i=l?idx(l.slice(2,4)):60;$('eyes').style.transform=`translate(${(i%8-3.5)*1.1}px,${2+(i>>3)*.4}px)`}
 function ctl(){const on=G.mode==='online';$('undo').hidden=on||!help();$('tip').hidden=!help();$('undo').disabled=on||!G.moves.length||(G.mode==='bot'&&G.me==='b'&&G.moves.length<2);$('tip').disabled=!canMove();$('end').textContent=on&&!live()?'Schließen':'Aufgeben';$('end').disabled=(!!G.over||(!G.moves.length&&!on)||(on&&!G.me))&&!(on&&!live());
@@ -255,54 +255,71 @@ $('end').onclick=()=>{if(G.mode==='online'&&!live()){return start({mode:'bot',le
 $('ask').onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(!a)return;if(a==='share')return invite(e.target);confirming=false;const l=G.mode==='local'?turn():G.me;
 if(a==='resign'&&!G.over){const r={win:other(l),why:'Aufgabe'};G.mode==='online'?net.end(r.win,r.why):finish(r)}else if(a==='re')start({mode:G.mode,level:G.level,time:G.time,turnBoard:G.turnBoard,help:G.help,me:G.me&&other(G.me)});else if(a==='draw')net.put({draw:G.me});else if(a==='nodraw')net.put({draw:null});else if(a==='yes')net.end(null,'Einigung');else if(a==='again')net.put({['r'+G.me]:true});ctl()};
 const sndT=()=>{$('snd').textContent=sound?'Ton an':'Ton aus';$('snd').setAttribute('aria-pressed',sound)};sndT();$('snd').onclick=()=>{sound=!sound;store.set('snd',sound);sndT();knock('')};
-/* ---------- Zwei Geräte: direkt verbunden über PeerJS ----------
-   Wer eröffnet, führt die Partie (doc). Der Gast schickt Änderungen, der Gastgeber verteilt den Stand. */
-const PRE='schachautomat-v1-',AB='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',POPT=window.PEER_OPT||{};
+/* ---------- Zwei Geräte: über öffentliche MQTT-Vermittler ----------
+   Wer eröffnet, führt die Partie (host). Jede Seite veröffentlicht ihren Stand, der Vermittler hebt den letzten auf.
+   So kommt ein Zug auch an, wenn die App auf der anderen Seite gerade pausiert. Inhalt ist mit dem Code verschlüsselt. */
+const RELAYS=window.RELAYS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'],AB='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',enc=new TextEncoder(),dec=new TextDecoder();
+const cat=(...a)=>{const o=new Uint8Array(a.reduce((n,x)=>n+x.length,0));let i=0;for(const x of a){o.set(x,i);i+=x.length}return o},str=t=>{const b=enc.encode(t);return cat([b.length>>8,b.length&255],b)};
+const pkt=(h,b)=>{const l=[];let n=b.length;do{let x=n%128;n=n>>7;if(n)x|=128;l.push(x)}while(n);return cat([h],l,b)};
+/* kleiner MQTT-3.1.1-Client, QoS 0 */
+class Relay{constructor(url,sub,on,up){Object.assign(this,{url,sub,on,upd:up,ok:false,dead:false,seen:0,at:0});this.go()}
+go(){if(this.dead)return;this.at=this.seen=Date.now();this.ok=false;this.drop();let b=new Uint8Array(0),w;try{w=this.w=new WebSocket(this.url,'mqtt')}catch{return}w.binaryType='arraybuffer';
+w.onopen=()=>w.send(pkt(16,cat(str('MQTT'),[4,2,0,60],str('sa'+Math.random().toString(36).slice(2,14)))));w.onclose=()=>{if(w===this.w){this.w=null;this.ok=false;this.upd()}};
+w.onmessage=e=>{if(w!==this.w)return;this.seen=Date.now();b=cat(b,new Uint8Array(e.data));for(;;){let n=0,m=1,i=1,x;do{if(i>=b.length)return;x=b[i++];n+=(x&127)*m;m*=128}while(x&128);if(b.length<i+n)return;const h=b[0],d=b.slice(i,i+n);b=b.slice(i+n);
+if(h>>4===2){if(d[1]){w.close();return}w.send(pkt(130,cat([0,1],str(this.sub),[0])))}else if(h>>4===9){this.ok=true;this.upd(true)}else if(h>>4===3){const l=d[0]*256+d[1];this.on(dec.decode(d.slice(2,2+l)),d.slice(2+l),!!(h&1))}}}}
+drop(){const w=this.w;this.w=null;try{w?.close()}catch{}}
+pub(t,d,keep){if(this.ok&&this.w?.readyState===1){this.w.send(pkt(keep?49:48,cat(str(t),d)));return true}}
+beat(fast){const n=Date.now();if(!this.w){if(n-this.at>(fast?0:4000))this.go()}else if(n-this.seen>(fast?7000:16000))this.go();else if(this.ok)this.w.send(new Uint8Array([192,0]))}
+end(){this.dead=true;this.drop()}}
 const nick=()=>{const n=$('nick').value.trim();store.set('nick',n);return n||'Gast'};
 const newCode=()=>[...crypto.getRandomValues(new Uint8Array(5))].map(x=>AB[x%32]).join('');
 const link=c=>location.href.split('#')[0]+'#'+c;
 async function invite(b){const url=link(net.code),text='Spiel eine Partie Schach mit mir! Code: '+net.code;try{if(navigator.share)await navigator.share({title:'Der Schachautomat',text,url});else{await navigator.clipboard.writeText(text+' '+url);b.textContent='Kopiert'}}catch(e){if(e.name!=='AbortError')b.textContent='Code abtippen'}}
 function create(o){const c=o.color==='r'?pick(['w','b']):o.color,d={help:o.help,w:null,b:null,moves:'',time:o.time,cw:o.time*6e4,cb:o.time*6e4,over:null,draw:null,rw:false,rb:false,round:1};d[c]={id:dev,name:nick()};open(newCode(),d)}
 const clean=(u,c)=>{const o={};if(typeof u!=='object'||!u)return o;if(typeof u.moves==='string'&&u.moves.length<6000)o.moves=u.moves;for(const k of['cw','cb'])if(Number.isFinite(u[k]))o[k]=u[k];if('draw'in u)o.draw=u.draw===c?c:null;if('over'in u&&u.over)o.over={win:['w','b'].includes(u.over.win)?u.over.win:null,why:String(u.over.why).slice(0,30)};if(u['r'+c])o['r'+c]=true;return o};
-/* host = Startstand beim Gastgeber, sonst null */
-function open(code,host){net?.leave();run++;busy=0;sel=tip=null;phrase='';let first=true,round=0,ready=false,peer=null,con=null,cons=new Map(),pend=[],seq=0,dead=false,seen=0,retry=0,tries=0;
+/* host = Stand beim Gastgeber, sonst null; old = gespeicherte Sitzung */
+function open(code,host,old){net?.leave();run++;busy=0;sel=tip=null;phrase='';let first=true,round=0,ready=false,dead=false,oppAt=0,topic=null,key=null,relays=[],pend=old?.pend||[],acks=old?.acks||{},seq=old?.seq||0,lastV={},queue=Promise.resolve();
+const born=Date.now(),next=()=>seq=Math.max(seq+1,Date.now());
 G={mode:'online',moves:[],over:null,clk:{w:0,b:0},time:0,me:null};C=new Chess();
 const N=net={d:null,msg:'',up:false,host:!!host,code,
-put(x){if(host)merge(x);else{const p={n:++seq,u:x};pend.push(p);take({...N.d,...x});con?.open&&con.send(p)}},
+put(x){if(host)merge(x);else{pend.push({n:next(),u:x});take({...N.d,...x});keep();tell(true)}},
 move(r){const c=other(turn());N.put({moves:G.moves.join(' '),['c'+c]:Math.round(G.clk[c]),draw:null,...(r?{over:r}:{})})},
 end(win,why){if(G.over)return;N.put({over:{win,why}})},
-leave(){dead=true;clearInterval(beat);removeEventListener('visibilitychange',wake,true);removeEventListener('online',wake);for(const c of host?cons.keys():[con])try{c?.open&&c.send({bye:1})}catch{}const p=peer;setTimeout(()=>p?.destroy(),300);store.set('online',null);if(location.hash)history.replaceState(null,'',location.pathname+location.search)}};
-const keep=()=>store.set('online',{code,host:host||null});
-function sendAll(){for(const c of cons.keys())if(c.open)c.send({d:host})}
-function merge(x){host={...host,...x};if(host.rw&&host.rb&&(host.over||result()))host={...host,w:host.b,b:host.w,moves:'',over:null,draw:null,rw:false,rb:false,cw:host.time*6e4,cb:host.time*6e4,round:host.round+1};keep();take(host);sendAll()}
+leave(){if(dead)return;tell(true,true);stop();store.set('online',null);if(location.hash)history.replaceState(null,'',location.pathname+location.search)}};
+const stop=()=>{dead=true;clearInterval(beat);removeEventListener('visibilitychange',wake,true);removeEventListener('online',wake);const rs=relays;setTimeout(()=>rs.forEach(r=>r.end()),1500)};
+const keep=()=>{if(!dead)store.set('online',{code,host:host||null,pend,acks,seq})};
+const oppId=()=>{const d=N.d;return(d?.w?.id===dev?d.b:d?.b?.id===dev?d.w:null)?.id};
+/* senden: ganzer Stand, keepIt = Vermittler hebt ihn auf */
+function tell(keepIt,bye){if(!key||dead)return;const m={v:next(),id:dev,...(host?{d:host,acks}:{name:nick(),pend}),...(bye?{bye:1}:{})},t=topic+(host?'/h':'/g/'+dev),k=key;
+queue=queue.then(async()=>{const iv=crypto.getRandomValues(new Uint8Array(12)),x=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,enc.encode(JSON.stringify(m))));for(const r of relays)r.pub(t,cat(iv,x),keepIt)}).catch(()=>{})}
+async function hear(t,b,old){if(dead||!key)return;let m;try{m=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12))))}catch{return}
+if(dead||!m||m.id===dev||typeof m.id!=='string'||!(m.v>(lastV[m.id]||0)))return;const isH=t.endsWith('/h');if(isH===!!host)return;lastV[m.id]=m.v;
+if(host)fromGuest(m,!old);else fromHost(m,!old);if(!old&&m.id===oppId()){oppAt=m.bye?0:Date.now();check()}}
+function check(){const v=!!oppAt&&Date.now()-oppAt<15000;if(N.up!==v){N.up=v;if(v)N.msg='';paint()}}
+function merge(x){host={...host,...x};if(host.rw&&host.rb&&(host.over||result()))host={...host,w:host.b,b:host.w,moves:'',over:null,draw:null,rw:false,rb:false,cw:host.time*6e4,cb:host.time*6e4,round:host.round+1};keep();take(host);tell(true)}
+function fromGuest(m,fresh){const id=m.id.slice(0,20),name=String(m.name||'Gast').slice(0,20);if(m.bye){if(id===oppId()&&fresh)gone('Dein Gegner hat die Partie verlassen.');return}
+let ch=false;if(host.w?.id!==id&&host.b?.id!==id&&!(host.w&&host.b)){host={...host,[host.w?'b':'w']:{id,name}};N.msg='';ch=true}
+const col=host.w?.id===id?'w':host.b?.id===id?'b':null;if(col&&Array.isArray(m.pend))for(const p of m.pend){if(!p||!(p.n>(acks[id]||0)))continue;acks[id]=p.n;ch=true;const u=clean(p.u,col);
+if(u.moves!==undefined){const a=host.moves?host.moves.split(' '):[],b=u.moves.split(' '),good=b.length===a.length+1&&u.moves.startsWith(host.moves)&&(a.length%2?'b':'w')===col&&legal(b);if(!good){for(const k of['moves','cw','cb','draw','over'])delete u[k]}}
+if(Object.keys(u).length)merge(u)}
+if(ch)merge({})}
+const legal=mv=>{const c=new Chess();return mv.every(u=>apply(c,u))};
+function fromHost(m,fresh){if(m.bye){if(fresh||!N.d){G.over??={win:null,why:'Partie geschlossen'};N.d??={};gone('Dein Gegner hat die Partie geschlossen.');stop();store.set('online',null)}return}
+const a=m.acks?.[dev]||0;pend=pend.filter(p=>p.n>a);let d=m.d;if(!d)return;if(N.msg.startsWith('Diese')||N.msg.startsWith('Kein'))N.msg='';for(const p of pend)d={...d,...p.u};take(d);keep()}
 function take(d){N.d=d;G.me=d.w?.id===dev?'w':d.b?.id===dev?'b':null;const mv=typeof d.moves==='string'&&d.moves?d.moves.split(' '):[],n=G.moves.length,same=mv.join()===G.moves.join();G.time=+d.time||0;G.help=d.help!==false;
 if(first||d.round!==round){flip=G.me==='b';round=d.round;first=false;tick0=Date.now();sel=null}
-if(d.w&&d.b&&!ready){ready=true;tick0=Date.now();if(!mv.length)knock('+')}
+if(d.w&&d.b&&!ready){ready=true;flip=G.me==='b';tick0=Date.now();if(!mv.length)knock('+')}
 if(!same){G.moves=mv;sel=tip=null;tick0=Date.now();if(!rebuild()){N.msg='Die Partie ist beschädigt. Bitte eine neue eröffnen.';G.over={win:null,why:'Fehler'};paint();return}if(mv.length===n+1)noise(C.history({verbose:true}).at(-1))}
 G.clk={w:+d.cw||0,b:+d.cb||0};const was=G.over;G.over=d.over||result();if(G.over&&!was&&n&&same)knock('#');paint()}
-const setUp=v=>{if(N.up!==v){N.up=v;if(v)N.msg='';paint()}};
-function gone(t){N.msg=t;paint()}
-/* Gastgeber */
-function guest(c){c.on('open',()=>cons.set(c,{t:Date.now(),id:null}));c.on('close',()=>{cons.delete(c);check()});c.on('error',()=>{cons.delete(c);check()});
-c.on('data',m=>{const i=cons.get(c);if(dead||!i||!m)return;i.t=Date.now();if(m.join){const id=String(m.join.id).slice(0,20),name=String(m.join.name||'Gast').slice(0,20);i.id=id;if(host.w?.id!==id&&host.b?.id!==id&&!(host.w&&host.b))merge({[host.w?'b':'w']:{id,name}});c.send({d:host});check();return}
-if(m.bye){cons.delete(c);check();if(i.id===opp())gone('Dein Gegner hat die Partie verlassen.');return}
-if(m.n){const col=host.w?.id===i.id?'w':host.b?.id===i.id?'b':null;if(col){const u=clean(m.u,col);if(u.moves!==undefined){const old=host.moves?host.moves.split(' '):[],nw=u.moves.split(' '),good=nw.length===old.length+1&&u.moves.startsWith(host.moves)&&(old.length%2?'b':'w')===col;if(!good){delete u.moves;delete u.cw;delete u.cb;delete u.draw;if(u.over&&u.over.why==='Matt')delete u.over}}if(Object.keys(u).length)merge(u)}c.send({d:host,ack:m.n})}})}
-const opp=()=>(host.w?.id===dev?host.b:host.w)?.id;
-function check(){if(host)setUp([...cons.values()].some(i=>i.id&&i.id===opp()))}
-/* Gast */
-function dial(){if(dead||!peer||peer.destroyed||!peer.open)return;try{con?.close()}catch{}const c=con=peer.connect(PRE+code,{reliable:true});seen=Date.now();
-c.on('open',()=>{if(c!==con)return;tries=0;seen=Date.now();c.send({join:{id:dev,name:nick()}});for(const p of pend)c.send(p)});
-c.on('data',m=>{if(c!==con||dead||!m)return;seen=Date.now();if(m.bye){dead=true;clearInterval(beat);store.set('online',null);G.over??={win:null,why:'Partie geschlossen'};return gone('Dein Gegner hat die Partie geschlossen.')}if(m.ack)pend=pend.filter(p=>p.n>m.ack);if(m.d){keep();let d=m.d;for(const p of pend)d={...d,...p.u};if(!N.up)N.up=true,N.msg='';take(d)}});
-c.on('close',()=>{if(c===con)setUp(false)})}
-function connect(){if(dead)return;retry=Date.now();try{peer?.destroy()}catch{}const p=peer=host?new Peer(PRE+code,POPT):new Peer(POPT);
-p.on('open',()=>{if(p!==peer||dead)return;if(host){if(N.msg.startsWith('Kein'))N.msg='';paint()}else dial()});
-if(host)p.on('connection',guest);
-p.on('error',e=>{if(p!==peer||dead)return;const t=e.type;if(t==='peer-unavailable'){if(++tries>2)gone(N.d?'Dein Gegner ist gerade nicht erreichbar. Ich versuche es weiter.':'Diese Partie finde ich nicht. Stimmt der Code, und ist die App beim Gegner offen?')}else if(t==='browser-incompatible')gone('Dieser Browser kann keine Direktverbindung aufbauen.');else if(t==='network'||t==='server-error'||t==='socket-error'||t==='socket-closed')gone('Kein Kontakt zum Vermittlungsserver. Ich versuche es weiter.')})}
-const born=Date.now(),beat=setInterval(()=>{const now=Date.now();if(!host&&!N.d&&!N.msg&&now-born>20000)gone('Es kommt keine direkte Verbindung zustande. Geht am besten beide ins selbe WLAN oder wechselt einmal zwischen WLAN und Mobilfunk. Ich versuche es weiter.');if(host){let drop=0;for(const[c,i]of cons){if(now-i.t>14000){cons.delete(c);try{c.close()}catch{}drop=1}else if(c.open)c.send({ping:1})}if(drop)check()}else{if(con?.open)con.send({ping:1});if(now-seen>14000)setUp(false)}
-if(!peer||peer.destroyed){if(now-retry>4000)connect()}else if(peer.disconnected){if(now-retry>4000){retry=now;try{peer.reconnect()}catch{connect()}}}else if(!host&&peer.open&&(!con?.open||now-seen>14000)&&now-retry>5000){retry=now;dial()}},3000);
-const wake=()=>{if(document.hidden||dead)return;if(!peer||peer.destroyed)connect();else if(peer.disconnected){retry=Date.now();try{peer.reconnect()}catch{connect()}}};
+function gone(t){if(N.msg!==t){N.msg=t;paint()}}
+const beat=setInterval(()=>{for(const r of relays)r.beat();check();if(!document.hidden)tell(false);
+if(!relays.some(r=>r.ok)){if(Date.now()-born>9000)gone('Kein Kontakt zum Vermittlungsdienst. Prüf dein Internet, ich versuche es weiter.')}else if(N.msg.startsWith('Kein Kontakt'))gone('');
+else if(!host&&!N.d&&Date.now()-born>9000)gone('Diese Partie finde ich nicht. Stimmt der Code, und habt ihr beide dieselbe Version?')},4000);
+const wake=()=>{if(document.hidden||dead)return;for(const r of relays)r.beat(true);tell(true)};
 addEventListener('visibilitychange',wake,true);addEventListener('online',wake);
-keep();if(host)take(host);else paint();connect()}
+keep();if(host)take(host);else paint();
+(async()=>{try{const h=t=>crypto.subtle.digest('SHA-256',enc.encode('schachautomat-v2-'+t+code));topic='schachautomat/v2/'+[...new Uint8Array(await h('ort'))].slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join('');key=await crypto.subtle.importKey('raw',await h('schluessel'),'AES-GCM',false,['encrypt','decrypt'])}catch{return gone('Dieser Browser kann hier keine Partie verbinden.')}
+if(dead)return;relays=RELAYS.map(u=>new Relay(u,topic+(host?'/g/+':'/h'),hear,ok=>{if(ok)tell(true)}))})()}
 /* ---------- Dialog ---------- */
 
 const CH={mode:[['bot','Gegen den Bot'],['online','Zwei Geräte'],['local','Ein Gerät']],level:[1,2,3,4,5].map(i=>[i,LV[i].n]),color:[['w','Weiß'],['b','Schwarz'],['r','Zufall']],help:[[true,'Mit Hilfe'],[false,'Ohne Hilfe']],time:[[0,'Ohne Uhr'],[3,'3 Min.'],[5,'5 Min.'],[10,'10 Min.'],[30,'30 Min.']]};
@@ -318,7 +335,7 @@ $('dlg').close();start(O.mode==='bot'?{mode:'bot',help:O.help,level:O.level,time
 /* ---------- Los ---------- */
 const boot=()=>{const s=store.get('game');if(s?.moves&&['bot','local'].includes(s.mode)){G=s;flip=!!s.flip;if(!rebuild())start({mode:'bot',level:2,me:'w',time:0});else{tick0=Date.now();phrase='Willkommen zurück. Wir waren noch nicht fertig.';paint();if(G.mode==='bot'&&!G.over&&turn()!==G.me)botMove()}}else start({mode:'bot',level:2,me:'w',time:0},true);
 const on=store.get('online'),hc=location.hash.slice(1).toUpperCase();
-if(/^[A-Z0-9]{5}$/.test(hc)&&hc!==on?.code)ask(hc);else if(on?.code)open(on.code,on.host||null)};
+if(/^[A-Z0-9]{5}$/.test(hc)&&hc!==on?.code)ask(hc);else if(on?.code)open(on.code,on.host||null,on)};
 const ask=c=>{O.mode='online';preHelp();opts();$('code').value=c;$('dlg').showModal();($('nick').value?$('join'):$('nick')).focus()};
 addEventListener('hashchange',()=>{const c=location.hash.slice(1).toUpperCase();if(/^[A-Z0-9]{5}$/.test(c)&&c!==net?.code){$('dlg').close();ask(c)}});
 boot();
